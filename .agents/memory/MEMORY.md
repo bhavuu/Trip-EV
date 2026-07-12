@@ -1,0 +1,1 @@
+- [Free mapping/EV-charging API gotchas](free-mapping-apis-gotchas.md) — Open Charge Map now requires a key (403 without it); Nominatim needs a User-Agent + rate limit; OSRM demo server has no SLA.

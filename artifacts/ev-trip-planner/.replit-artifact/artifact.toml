@@ -1,0 +1,27 @@
+kind = "web"
+previewPath = "/"
+title = "EV Trip Planner"
+version = "1.0.0"
+id = "artifacts/ev-trip-planner"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19812
+
+[services.development]
+run = "pnpm --filter @workspace/ev-trip-planner run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/ev-trip-planner", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/ev-trip-planner/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19812"
+BASE_PATH = "/"

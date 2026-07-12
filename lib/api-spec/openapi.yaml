@@ -3,13 +3,19 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: API specification for the EV Trip Planner
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: vehicles
+    description: EV vehicle catalog
+  - name: geocode
+    description: Address search and reverse geocoding
+  - name: trip
+    description: Trip planning with charging stops
 paths:
   /healthz:
     get:
@@ -24,6 +30,118 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /vehicles:
+    get:
+      operationId: listVehicles
+      tags: [vehicles]
+      summary: List supported EV models
+      description: Returns the catalog of EV models with battery and charging specs
+      responses:
+        "200":
+          description: List of vehicles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Vehicle"
+  /geocode:
+    get:
+      operationId: searchGeocode
+      tags: [geocode]
+      summary: Search for an address or place
+      description: Returns candidate locations matching a free-text query
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+      responses:
+        "200":
+          description: Matching locations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GeocodeResult"
+        "400":
+          description: Invalid query
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /reverse-geocode:
+    get:
+      operationId: reverseGeocode
+      tags: [geocode]
+      summary: Resolve coordinates to a human-readable place
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+      responses:
+        "200":
+          description: Resolved place
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GeocodeResult"
+        "400":
+          description: Invalid coordinates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /trip-plan:
+    post:
+      operationId: createTripPlan
+      tags: [trip]
+      summary: Plan an EV road trip with charging stops
+      description: >
+        Computes the fastest route between two points for the given vehicle,
+        including where and how long to charge along the way based on real
+        routing and charging station data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TripPlanInput"
+      responses:
+        "200":
+          description: Trip plan with charging itinerary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripPlan"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Vehicle not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: An upstream routing or mapping service failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +151,200 @@ components:
           type: string
       required:
         - status
-
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    Vehicle:
+      type: object
+      required:
+        - id
+        - make
+        - model
+        - batteryCapacityKwh
+        - usableBatteryCapacityKwh
+        - efficiencyWhPerKm
+        - maxDcChargeKw
+        - connectorType
+        - estimatedRangeKm
+      properties:
+        id:
+          type: string
+        make:
+          type: string
+        model:
+          type: string
+        batteryCapacityKwh:
+          type: number
+          description: Total (nameplate) battery capacity in kWh
+        usableBatteryCapacityKwh:
+          type: number
+          description: Usable battery capacity in kWh, after buffer reserved by the manufacturer
+        efficiencyWhPerKm:
+          type: number
+          description: Real-world energy consumption in Wh per km
+        maxDcChargeKw:
+          type: number
+          description: Peak DC fast-charging power the vehicle can accept
+        connectorType:
+          type: string
+          description: Primary DC fast-charge connector standard
+        estimatedRangeKm:
+          type: number
+          description: Estimated real-world range at 100% charge, in km
+    GeocodeResult:
+      type: object
+      required: [label, lat, lng]
+      properties:
+        label:
+          type: string
+        lat:
+          type: number
+        lng:
+          type: number
+    RoutePoint:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat:
+          type: number
+        lng:
+          type: number
+    ChargingStop:
+      type: object
+      required:
+        - sequenceNumber
+        - stationName
+        - address
+        - lat
+        - lng
+        - distanceFromStartKm
+        - distanceFromRouteKm
+        - arrivalBatteryPercent
+        - departBatteryPercent
+        - chargeDurationMinutes
+        - powerKw
+        - connectorTypes
+        - numberOfConnectors
+        - operationalStatus
+        - source
+      properties:
+        sequenceNumber:
+          type: integer
+        stationName:
+          type: string
+        address:
+          type: string
+        lat:
+          type: number
+        lng:
+          type: number
+        distanceFromStartKm:
+          type: number
+          description: Distance along the route from the trip start to this station
+        distanceFromRouteKm:
+          type: number
+          description: Detour distance from the route corridor to reach this station
+        arrivalBatteryPercent:
+          type: number
+        departBatteryPercent:
+          type: number
+        chargeDurationMinutes:
+          type: number
+        powerKw:
+          type: number
+          description: Maximum charging power available at this station
+        connectorTypes:
+          type: array
+          items:
+            type: string
+        numberOfConnectors:
+          type: integer
+        operationalStatus:
+          type: string
+          description: Station operational status as last reported by the charging network
+        source:
+          type: string
+          description: Data source for this station record
+    TripPlanInput:
+      type: object
+      required:
+        - vehicleId
+        - startLat
+        - startLng
+        - destLat
+        - destLng
+        - startBatteryPercent
+      properties:
+        vehicleId:
+          type: string
+        startLat:
+          type: number
+        startLng:
+          type: number
+        destLat:
+          type: number
+        destLng:
+          type: number
+        startBatteryPercent:
+          type: number
+          minimum: 1
+          maximum: 100
+        reserveBufferPercent:
+          type: number
+          minimum: 5
+          maximum: 40
+          default: 15
+          description: Minimum battery percent to keep in reserve before a charging stop
+        targetChargePercent:
+          type: number
+          minimum: 50
+          maximum: 100
+          default: 80
+          description: Battery percent to charge up to at each fast-charging stop
+    TripPlan:
+      type: object
+      required:
+        - vehicle
+        - totalDistanceKm
+        - totalDrivingMinutes
+        - totalChargingMinutes
+        - totalTripMinutes
+        - numberOfChargingStops
+        - startBatteryPercent
+        - arrivalBatteryPercent
+        - routePolyline
+        - chargingStops
+        - warnings
+      properties:
+        vehicle:
+          $ref: "#/components/schemas/Vehicle"
+        totalDistanceKm:
+          type: number
+        totalDrivingMinutes:
+          type: number
+        totalChargingMinutes:
+          type: number
+        totalTripMinutes:
+          type: number
+        numberOfChargingStops:
+          type: integer
+        startBatteryPercent:
+          type: number
+        arrivalBatteryPercent:
+          type: number
+          description: Estimated battery percent remaining on arrival at the destination
+        routePolyline:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoutePoint"
+        chargingStops:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChargingStop"
+        warnings:
+          type: array
+          items:
+            type: string
